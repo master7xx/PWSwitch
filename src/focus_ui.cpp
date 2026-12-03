@@ -266,6 +266,14 @@ void save_rules(HWND hwnd) {
     LRESULT fb = SendMessageW(d->fallback_combo, CB_GETCURSEL, 0, 0);
     d->rules.has_fallback = fb > 0 && static_cast<size_t>(fb) - 1 < g_schemes.size();
     d->rules.fallback = d->rules.has_fallback ? g_schemes[static_cast<size_t>(fb) - 1].id : GUID{};
+    // Commit the in-progress field edits for the selected rule (if any) so that
+    // "Сохранить" persists changes made to an existing rule. Without this the
+    // dialog window closes but the edited plan/path/title are dropped.
+    if (d->sel >= 0 && d->sel < static_cast<int>(d->rules.rules.size())) {
+        focus_rules::Rule rule;
+        collect_rule_fields(hwnd, rule);
+        if (!rule.path.empty()) d->rules.rules[static_cast<size_t>(d->sel)] = std::move(rule);
+    }
     focus_rules::save(d->rules);
     d->saved = true;
     DestroyWindow(hwnd);
