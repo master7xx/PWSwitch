@@ -237,8 +237,21 @@ void collect_rule_fields(HWND hwnd, focus_rules::Rule& out) {
     LRESULT idx = SendMessageW(d->scheme_combo, CB_GETCURSEL, 0, 0);
     out.scheme = (idx >= 0 && static_cast<size_t>(idx) < g_schemes.size()) ? g_schemes[static_cast<size_t>(idx)].id : GUID{};
 }
+// Write the current field values into the selected rule (path/title/plan).
+// Called when the user switches to another rule, or on save, so edits made to
+// an existing rule are not lost when moving to the next one.
+void commit_selected_rule(HWND hwnd) {
+    auto* d = reinterpret_cast<RuleDialog*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
+    if (d->sel < 0 || d->sel >= static_cast<int>(d->rules.rules.size())) return;
+    focus_rules::Rule rule;
+    collect_rule_fields(hwnd, rule);
+    if (!rule.path.empty()) d->rules.rules[static_cast<size_t>(d->sel)] = std::move(rule);
+}
 void add_rule(HWND hwnd) {
     auto* d = reinterpret_cast<RuleDialog*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
+    // Persist any in-progress edits to the currently selected rule before
+    // adding a new one, so switching to "add" does not drop them.
+    commit_selected_rule(hwnd);
     focus_rules::Rule rule; collect_rule_fields(hwnd, rule);
     if (rule.path.empty()) { popup(hwnd, i18n::text(L"Укажите исполняемый файл."), MB_OK | MB_ICONWARNING); return; }
     d->rules.rules.push_back(std::move(rule));
@@ -266,14 +279,9 @@ void save_rules(HWND hwnd) {
     LRESULT fb = SendMessageW(d->fallback_combo, CB_GETCURSEL, 0, 0);
     d->rules.has_fallback = fb > 0 && static_cast<size_t>(fb) - 1 < g_schemes.size();
     d->rules.fallback = d->rules.has_fallback ? g_schemes[static_cast<size_t>(fb) - 1].id : GUID{};
-    // Commit the in-progress field edits for the selected rule (if any) so that
-    // "Сохранить" persists changes made to an existing rule. Without this the
-    // dialog window closes but the edited plan/path/title are dropped.
-    if (d->sel >= 0 && d->sel < static_cast<int>(d->rules.rules.size())) {
-        focus_rules::Rule rule;
-        collect_rule_fields(hwnd, rule);
-        if (!rule.path.empty()) d->rules.rules[static_cast<size_t>(d->sel)] = std::move(rule);
-    }
+    // Commit any in-progress edits for the selected rule before saving so that
+    // changes made to an existing rule are persisted on Save.
+    commit_selected_rule(hwnd);
     focus_rules::save(d->rules);
     d->saved = true;
     DestroyWindow(hwnd);
@@ -329,7 +337,7 @@ LRESULT CALLBACK rules_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 return 0;
             }
             case ID_RULELIST:
-                if (HIWORD(wp) == LBN_SELCHANGE) { load_rule_into_fields(hwnd); return 0; }
+                if (HIWORD(wp) == LBN_SELCHANGE) { commit_selected_rule(hwnd); load_rule_into_fields(hwnd); return 0; }
                 return 0;
             case ID_RULEADD: add_rule(hwnd); return 0;
             case ID_RULEEDIT: edit_rule(hwnd); return 0;

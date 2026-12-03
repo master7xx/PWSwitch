@@ -194,7 +194,7 @@ void report(HWND owner, const std::exception& ex) {
     MessageBoxW(owner, message.c_str(), L"PWSwitch", MB_OK | MB_ICONERROR);
 }
 void show_about() {
-    std::wstring message = L"PWSwitch 1.2.0\r\n\r\n";
+    std::wstring message = L"PWSwitch 1.2.2\r\n\r\n";
     message += i18n::text(L"Переключение схем питания Windows из системного трея.");
     message += L"\r\n\r\nMIT License\r\nhttps://github.com/master7xx/PWSwitch";
     MessageBoxW(main_window, message.c_str(), i18n::text(L"PWSwitch — о программе"), MB_OK | MB_ICONINFORMATION);
