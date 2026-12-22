@@ -33,6 +33,11 @@ Entry make_entry(const std::wstring& path) {
     if (path.empty() || path.find(L'"') != std::wstring::npos || path.find(L'\0') != std::wstring::npos)
         throw std::runtime_error("Некорректный путь к программе.");
     std::wstring command = L"\"" + path + L"\"";
+    // Known limitation (docs/alert-fixes-plan.md, step 7): the Run-key command, including
+    // quotes, is capped at 260 characters — the traditional MAX_PATH budget for autostart
+    // entries. Extended-length (\\?\) prefixes are deliberately not used, so apps installed
+    // in paths deeper than this cannot be added to startup; the user gets a clear error
+    // instead of a silently broken entry.
     if (command.size() > 260) throw std::runtime_error("Путь к программе слишком длинный для автозапуска Windows (более 260 символов вместе с кавычками).");
     Entry result; result.exists = true; result.type = REG_SZ;
     result.data.resize((command.size() + 1) * sizeof(wchar_t));

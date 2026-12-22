@@ -2,6 +2,7 @@
 #include <cwchar>
 #include <system_error>
 #include <stdexcept>
+#include <unordered_map>
 
 namespace i18n {
 namespace {
@@ -126,7 +127,34 @@ const Entry catalog[] = {
 {L"  ->  ", L"  ->  ", L"  ->  "},
 {L"Не удалось открыть окно правил (код ", L"Unable to open the rules window (code ", L"No se pudo abrir la ventana de reglas (código "},
 {L"Не удалось открыть список окон (код ", L"Unable to open the window list (code ", L"No se pudo abrir la lista de ventanas (código "},
+{L"Достигнуто максимальное количество правил (256).", L"The maximum number of rules (256) has been reached.", L"Se alcanzó el número máximo de reglas (256)."},
+{L"Авто-переключение по фокусу окна не работает: ", L"Auto-switch by window focus is failing: ", L"El cambio automático por foco de ventana está fallando: "},
 };
+// English exception messages thrown by power.cpp / undo.cpp / power_transaction.cpp,
+// mapped to catalog keys. Kept as data next to the catalog so that every translation
+// lives in one place; resolved into the lookup index below.
+struct Alias { const wchar_t* source; const wchar_t* key; };
+const Alias aliases[] = {
+    {L"Windows returned no active scheme", L"Windows не вернула активную схему питания."},
+    {L"Active scheme is not available", L"Активная схема питания недоступна."},
+    {L"Setting changed while undoing", L"Параметр изменился во время отмены."},
+    {L"AC value changed during write", L"Значение для сети изменилось во время записи."},
+    {L"Setting changed during write", L"Параметр изменился во время записи."},
+};
+// O(1) lookup over catalog keys and alias sources, built on first use. An alias
+// whose target key is missing from the catalog is ignored, matching the previous
+// fallthrough behavior of returning the caller's string unchanged.
+const std::unordered_map<std::wstring, const Entry*>& index() {
+    static const std::unordered_map<std::wstring, const Entry*> built = [] {
+        std::unordered_map<std::wstring, const Entry*> map;
+        for (const auto& entry : catalog) map.emplace(std::wstring(entry.key), &entry);
+        for (const auto& alias : aliases)
+            for (const auto& entry : catalog)
+                if (std::wcscmp(entry.key, alias.key) == 0) { map.emplace(std::wstring(alias.source), &entry); break; }
+        return map;
+    }();
+    return built;
+}
 void check(LSTATUS code) { if (code != ERROR_SUCCESS) throw std::system_error(static_cast<int>(code), std::system_category()); }
 bool valid(Language l) { return l == Language::system || l == Language::english || l == Language::russian || l == Language::spanish; }
 void use(Language l) { selected = l; effective = l == Language::system ? resolve(GetUserDefaultUILanguage()) : l; }
@@ -172,14 +200,10 @@ void select(Language language) {
 }
 const wchar_t* text(const wchar_t* key) {
     if (!key) return L"";
-    if (std::wcscmp(key, L"Windows returned no active scheme") == 0) key = L"Windows не вернула активную схему питания.";
-    else if (std::wcscmp(key, L"Active scheme is not available") == 0) key = L"Активная схема питания недоступна.";
-    else if (std::wcscmp(key, L"Setting changed while undoing") == 0) key = L"Параметр изменился во время отмены.";
-    else if (std::wcscmp(key, L"AC value changed during write") == 0) key = L"Значение для сети изменилось во время записи.";
-    else if (std::wcscmp(key, L"Setting changed during write") == 0) key = L"Параметр изменился во время записи.";
-    for (const auto& entry : catalog) if (std::wcscmp(entry.key, key) == 0)
-        return effective == Language::russian ? entry.key : effective == Language::spanish ? entry.spanish : entry.english;
-    return key;
+    auto found = index().find(key);
+    if (found == index().end()) return key;
+    const Entry& entry = *found->second;
+    return effective == Language::russian ? entry.key : effective == Language::spanish ? entry.spanish : entry.english;
 }
 std::wstring translate(const std::wstring& key) { return text(key.c_str()); }
 const Entry* entries() { return catalog; }

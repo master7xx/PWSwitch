@@ -81,6 +81,7 @@ void test_select(Language language) { ++language_changes; set_for_testing(langua
 #define TrackPopupMenu fake_track_menu
 #define select test_select
 #include "../src/main.cpp"
+#include "../src/editor.cpp"
 #undef SendMessageW
 #undef EnableWindow
 #undef SetWindowTextW
@@ -92,6 +93,8 @@ void test_select(Language language) { ++language_changes; set_for_testing(langua
 #undef MessageBoxW
 #undef TrackPopupMenu
 #undef select
+
+using namespace editor_ui;
 
 int main() {
     i18n::set_for_testing(i18n::Language::russian);

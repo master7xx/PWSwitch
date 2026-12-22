@@ -101,17 +101,25 @@ Ruleset load() {
         result.has_fallback = has_fallback != 0;
 
     // Fallback plan is stored as its GUID; a rule is the same shape.
-    for (DWORD i = 0; i < 256; ++i) {
+    for (size_t i = 0; i < kMaxRules; ++i) {
         wchar_t name[32] = {};
-        swprintf_s(name, L"Rule%lu", i);
-        wchar_t text[2048] = {};
-        DWORD type = 0, bytes = sizeof(text);
-        LSTATUS st = RegQueryValueExW(key.value, name, nullptr, &type, reinterpret_cast<BYTE*>(text), &bytes);
+        swprintf_s(name, L"Rule%zu", i);
+        // Query the stored size first and read into a matching buffer, so a
+        // rule longer than a fixed stack buffer is loaded instead of silently
+        // skipped. Values beyond the save limit are still refused.
+        DWORD type = 0, bytes = 0;
+        LSTATUS st = RegQueryValueExW(key.value, name, nullptr, &type, nullptr, &bytes);
         if (st == ERROR_FILE_NOT_FOUND) break;
-        if (st == ERROR_MORE_DATA) continue;
         check(st);
-        if (type != REG_SZ || bytes < sizeof(wchar_t) || bytes > sizeof(text) || bytes % sizeof(wchar_t)) continue;
-        std::wstring value(text, bytes / sizeof(wchar_t) - 1);
+        if (type != REG_SZ || bytes < sizeof(wchar_t) || bytes > kMaxRuleBytes || bytes % sizeof(wchar_t)) continue;
+        std::vector<wchar_t> text(bytes / sizeof(wchar_t), L'\0');
+        st = RegQueryValueExW(key.value, name, nullptr, &type, reinterpret_cast<BYTE*>(text.data()), &bytes);
+        if (st == ERROR_FILE_NOT_FOUND) break;
+        if (st == ERROR_MORE_DATA) continue;  // Value grew between the two queries.
+        check(st);
+        if (bytes < sizeof(wchar_t) || bytes > kMaxRuleBytes || bytes % sizeof(wchar_t) ||
+            text[bytes / sizeof(wchar_t) - 1] != L'\0') continue;
+        std::wstring value(text.data(), bytes / sizeof(wchar_t) - 1);
         // Fields: guid<TAB>path<TAB>title
         size_t t1 = value.find(L'\t'), t2 = value.find(L'\t', t1 == std::wstring::npos ? 0 : t1 + 1);
         if (t1 == std::wstring::npos || t2 == std::wstring::npos) continue;
@@ -128,9 +136,9 @@ void save(const Ruleset& rules) {
     Key key; DWORD disposition = 0;
     check(RegCreateKeyExW(HKEY_CURRENT_USER, subkey, 0, nullptr, 0, KEY_SET_VALUE, nullptr, &key.value, &disposition));
     // Write flags. Delete legacy values first so stale RuleN entries vanish.
-    for (DWORD i = 0; i < 256; ++i) {
+    for (size_t i = 0; i < kMaxRules; ++i) {
         wchar_t name[32] = {};
-        swprintf_s(name, L"Rule%lu", i);
+        swprintf_s(name, L"Rule%zu", i);
         RegDeleteValueW(key.value, name);
     }
     RegDeleteValueW(key.value, L"Fallback");
@@ -142,7 +150,7 @@ void save(const Ruleset& rules) {
         check(RegSetValueExW(key.value, L"Fallback", 0, REG_SZ, reinterpret_cast<const BYTE*>(text),
             (static_cast<DWORD>(std::wcslen(text)) + 1) * sizeof(wchar_t)));
     }
-    for (size_t i = 0; i < rules.rules.size() && i < 256; ++i) {
+    for (size_t i = 0; i < rules.rules.size() && i < kMaxRules; ++i) {
         const auto& rule = rules.rules[i];
         std::wstring value = guid_string(rule.scheme) + L"\t" + rule.path + L"\t" + rule.title;
         if (value.size() > kMaxRuleBytes / sizeof(wchar_t)) continue;

@@ -5,6 +5,9 @@
 #include <vector>
 
 namespace focus_rules {
+// Maximum number of stored rules. The UI refuses to add more, so the save/load
+// loops below never silently drop rules the user created.
+constexpr size_t kMaxRules = 256;
 struct Rule {
     GUID scheme{};            // plan to activate when this rule matches
     std::wstring path;        // full executable path (preferred) or process name

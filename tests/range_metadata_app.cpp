@@ -19,3 +19,4 @@ DWORD WINAPI unavailable_display_increment(HKEY root, const GUID* group, const G
 #include "../src/power.cpp"
 #undef PowerReadValueIncrement
 #include "../src/main.cpp"
+#include "../src/editor.cpp"

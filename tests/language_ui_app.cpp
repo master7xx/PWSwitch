@@ -23,6 +23,7 @@ BOOL WINAPI language_test_menu(HMENU menu, UINT, int, int, int, HWND, const RECT
 #include "../src/main.cpp"
 #undef wWinMain
 #undef TrackPopupMenu
+#include "../src/editor.cpp"
 
 namespace {
 struct TestRegistry {

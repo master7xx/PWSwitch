@@ -249,6 +249,11 @@ void commit_selected_rule(HWND hwnd) {
 }
 void add_rule(HWND hwnd) {
     auto* d = reinterpret_cast<RuleDialog*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
+    // Refuse beyond the stored-rule limit instead of letting save() drop extras.
+    if (d->rules.rules.size() >= focus_rules::kMaxRules) {
+        popup(hwnd, i18n::text(L"Достигнуто максимальное количество правил (256)."), MB_OK | MB_ICONWARNING);
+        return;
+    }
     // Persist any in-progress edits to the currently selected rule before
     // adding a new one, so switching to "add" does not drop them.
     commit_selected_rule(hwnd);
